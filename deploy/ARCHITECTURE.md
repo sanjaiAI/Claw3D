@@ -12,7 +12,7 @@ Visitor
   │                                           └─► claw3d-auth nginx (127.0.0.1:8081, studio_access cookie)
   │                                                 └─► Claw3D Studio ──► OpenClaw Gateway (host, :18789) ──► ChatGPT Plus
   │
-  ├─ http://140.245.201.199 / virtualsanjai.run.place ──► 302 to Cloudflare quick tunnel (temporary)
+  ├─ http://140.245.201.199 / virtualsanjai.run.place ──► 302 to https://sanjai.publicvm.com
   │
   └─ http://sanjai.is-a.dev / sanjai.aclclouds.online ──► Apache landing page (is-a.dev PR preview)
 ```
@@ -24,7 +24,7 @@ Visitor
 | `claw3d-studio` | Claw3D Studio UI (fork image `ghcr.io/sanjaiai/claw3d:sanjai-k3s-deploy`) | compose `~/claw3d/` |
 | `claw3d-demo` | Demo gateway (until OpenClaw wiring completes) | compose `~/claw3d/` |
 | `claw3d-auth` | nginx login proxy on `127.0.0.1:8081`, injects `studio_access` cookie | compose `~/claw3d/` |
-| `claw3d-tunnel` | Cloudflare quick tunnel (volatile URL, fallback access) | compose `~/claw3d/` |
+| `claw3d-tunnel` | Cloudflare quick tunnel — **stopped 2026-12-04** once the permanent hostname + Google gate went live (would otherwise bypass the gate) | compose `~/claw3d/` |
 | `claw3d-caddy` | HTTPS terminator for `sanjai.publicvm.com` (TLS-ALPN-01) | compose `~/claw3d-auth/` |
 | `claw3d-oauth2-proxy` | Google sign-in gate, single-email allowlist → `127.0.0.1:8081` | compose `~/claw3d-auth/` |
 | `sanjai-site` | Apache landing page + `/esp/` bridge, host port 80, vhost-routed | `~/sanjai-site/` |
@@ -38,8 +38,8 @@ Host service: **OpenClaw Gateway** (systemd user service, port 18789, token auth
 | `sanjai.publicvm.com` | A → 140.245.201.199 | Claw3D behind Google gate (permanent address) |
 | `sanjai.is-a.dev` | A → 140.245.201.199, proxied (pending PR merge) | Landing page now; `claw3d.sanjai.is-a.dev` planned after merge |
 | `sanjai.aclclouds.online` | A → 140.245.201.199 | Landing page (PR preview) |
-| `virtualsanjai.run.place` | A → 140.245.201.199 | Redirects to tunnel (spare) |
-| `140.245.201.199` (IP) | — | Redirects to tunnel (temporary; will switch to `https://sanjai.publicvm.com`) |
+| `virtualsanjai.run.place` | A → 140.245.201.199 | Redirects to https://sanjai.publicvm.com (spare) |
+| `140.245.201.199` (IP) | — | Redirects to `https://sanjai.publicvm.com` |
 
 ## Network
 
@@ -57,7 +57,7 @@ Host service: **OpenClaw Gateway** (systemd user service, port 18789, token auth
 
 ## Secrets (locations only — values never in docs/chat)
 
-- Claw3D basic-auth: `~/claw3d/credentials.txt` (600) — being retired once Google gate test passes.
+- Claw3D basic-auth: retired 2026-12-04 (Google gate verified with AuthSuccess for the allowlisted account); old creds file `~/claw3d/credentials.txt` (600) kept for rollback.
 - Google OAuth client secret + cookie secret: `~/claw3d-auth/oauth2.env` (600).
 - OpenClaw auth/config: `~/.openclaw/` (600 files).
 
@@ -66,9 +66,10 @@ Host service: **OpenClaw Gateway** (systemd user service, port 18789, token auth
 - k3s (stopped + disabled; state retained under `/var/lib/rancher/k3s`)
 - GitHub Actions runner on sanjai-vm-1 (stopped + disabled)
 - Google Drive rclone mount (stopped + unmounted)
+- ESP bridge `esp-bridge.service` (stopped + disabled 2026-12-04; `/esp/` returns 503)
 
 ## Pending
 
-1. Google gate: client-secret reset + refill, user sign-in test, then drop basic-auth and switch IP/80 redirects to `https://sanjai.publicvm.com`.
+1. ~~Google gate~~ — done 2026-12-04: secret refilled, sign-in verified, basic-auth dropped, redirects switched, tunnel stopped.
 2. ChatGPT Plus device-code sign-in → wire Claw3D from demo to OpenClaw gateway.
 3. is-a.dev PR #64157 merge → register `claw3d.sanjai.is-a.dev`.
