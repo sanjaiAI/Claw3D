@@ -1,0 +1,74 @@
+# Sanjai VM — Deployment Overview
+
+Last updated: 2026-12-04 (evening IST). Host: **sanjai-vm-1** (Oracle Cloud free tier, `140.245.201.199`, 951 MiB RAM + 2 GiB swap). Everything runs in Docker; k3s is stopped (data retained, restartable).
+
+## Request flow
+
+```
+Visitor
+  │
+  ├─ https://sanjai.publicvm.com ──► Caddy (443, Let's Encrypt)
+  │                                     └─► oauth2-proxy (127.0.0.1:4180, Google, 1-email allowlist)
+  │                                           └─► claw3d-auth nginx (127.0.0.1:8081, studio_access cookie)
+  │                                                 └─► Claw3D Studio ──► OpenClaw Gateway (host, :18789) ──► ChatGPT Plus
+  │
+  ├─ http://140.245.201.199 / virtualsanjai.run.place ──► 302 to Cloudflare quick tunnel (temporary)
+  │
+  └─ http://sanjai.is-a.dev / sanjai.aclclouds.online ──► Apache landing page (is-a.dev PR preview)
+```
+
+## Containers (Docker)
+
+| Container | Role | Where |
+|---|---|---|
+| `claw3d-studio` | Claw3D Studio UI (fork image `ghcr.io/sanjaiai/claw3d:sanjai-k3s-deploy`) | compose `~/claw3d/` |
+| `claw3d-demo` | Demo gateway (until OpenClaw wiring completes) | compose `~/claw3d/` |
+| `claw3d-auth` | nginx login proxy on `127.0.0.1:8081`, injects `studio_access` cookie | compose `~/claw3d/` |
+| `claw3d-tunnel` | Cloudflare quick tunnel (volatile URL, fallback access) | compose `~/claw3d/` |
+| `claw3d-caddy` | HTTPS terminator for `sanjai.publicvm.com` (TLS-ALPN-01) | compose `~/claw3d-auth/` |
+| `claw3d-oauth2-proxy` | Google sign-in gate, single-email allowlist → `127.0.0.1:8081` | compose `~/claw3d-auth/` |
+| `sanjai-site` | Apache landing page + `/esp/` bridge, host port 80, vhost-routed | `~/sanjai-site/` |
+
+Host service: **OpenClaw Gateway** (systemd user service, port 18789, token auth, not externally reachable) — connects Claw3D to ChatGPT Plus via Codex subscription sign-in (device-code flow).
+
+## Domains & DNS
+
+| Name | Points to | Serves |
+|---|---|---|
+| `sanjai.publicvm.com` | A → 140.245.201.199 | Claw3D behind Google gate (permanent address) |
+| `sanjai.is-a.dev` | A → 140.245.201.199, proxied (pending PR merge) | Landing page now; `claw3d.sanjai.is-a.dev` planned after merge |
+| `sanjai.aclclouds.online` | A → 140.245.201.199 | Landing page (PR preview) |
+| `virtualsanjai.run.place` | A → 140.245.201.199 | Redirects to tunnel (spare) |
+| `140.245.201.199` (IP) | — | Redirects to tunnel (temporary; will switch to `https://sanjai.publicvm.com`) |
+
+## Network
+
+- OCI security list ingress (stateful, 0.0.0.0/0): TCP 22, 80, 443 (+ 6443 from prabhu-vm only, legacy k3s).
+- Host iptables: ACCEPT 80 + 443 (saved to `/etc/iptables/rules.v4`).
+- Only 80/443 face the internet for web; Claw3D internals bind to loopback.
+
+## Repos (GitHub, account `sanjaiAI`)
+
+| Repo | Purpose |
+|---|---|
+| `sanjaiAI/Claw3D` (branch `sanjai-k3s-deploy`) | Fork with startup-bug fix, Docker image build, `deploy/` manifests |
+| `sanjaiAI/register` (branch `add-sanjai-domain`) | is-a.dev registration; PR [is-a-dev/register#64157](https://github.com/is-a-dev/register/pull/64157) |
+| Google Cloud project `claw3d-gate` | OAuth client for the Google gate (consent: External, Testing, 1 test user) |
+
+## Secrets (locations only — values never in docs/chat)
+
+- Claw3D basic-auth: `~/claw3d/credentials.txt` (600) — being retired once Google gate test passes.
+- Google OAuth client secret + cookie secret: `~/claw3d-auth/oauth2.env` (600).
+- OpenClaw auth/config: `~/.openclaw/` (600 files).
+
+## Stopped on purpose (Claw3D-only mode, 2026-12-04)
+
+- k3s (stopped + disabled; state retained under `/var/lib/rancher/k3s`)
+- GitHub Actions runner on sanjai-vm-1 (stopped + disabled)
+- Google Drive rclone mount (stopped + unmounted)
+
+## Pending
+
+1. Google gate: client-secret reset + refill, user sign-in test, then drop basic-auth and switch IP/80 redirects to `https://sanjai.publicvm.com`.
+2. ChatGPT Plus device-code sign-in → wire Claw3D from demo to OpenClaw gateway.
+3. is-a.dev PR #64157 merge → register `claw3d.sanjai.is-a.dev`.
